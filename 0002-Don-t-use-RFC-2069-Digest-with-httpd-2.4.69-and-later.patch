@@ -1,0 +1,42 @@
+From e0b88b75f616611a6c7a227ba72b8e51f789b51d Mon Sep 17 00:00:00 2001
+From: Patrick Griffis <pgriffis@igalia.com>
+Date: Sun, 25 Oct 2026 11:11:05 -0500
+Subject: [PATCH] tests: Don't use RFC 2069 Digest with httpd 2.4.69 and later
+
+httpd 2.4.69 dropped RFC 2069 support from mod_auth_digest and now rejects
+"AuthDigestQop none" with "AuthDigestQop is deprecated: only 'auth' is
+supported", so Apache fails to start and every Apache-backed test fails.
+Only emit the directive for older httpd versions.
+
+(Backported to 2.74.3 from upstream commit e0b88b75f616611a6c7a227ba72b8e51f789b51d)
+---
+ meson.build         | 2 ++
+ tests/httpd.conf.in | 4 ++--
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/meson.build b/meson.build
+index 130f8138..e5f9d5fe 100644
+--- a/meson.build
++++ b/meson.build
+@@ -269,6 +269,8 @@ if have_apache
+     cdata.set('APACHE_PHP_MODULE_FILE', apache_modules_dirs[2])
+     message('Apache mod_unixd module directory: ' + (apache_modules_dirs[3] != '' ? apache_modules_dirs[3] : '(none)'))
+     cdata.set('IF_HAVE_MOD_UNIXD', apache_modules_dirs[3] != '' ? '' : '#')
++    # httpd 2.4.69 dropped RFC 2069 Digest support, so it rejects "AuthDigestQop none"
++    cdata.set('IF_HAVE_RFC2069_DIGEST', apache_httpd2_version.version_compare('<2.4.69') ? '' : '#')
+     cdata.set('HAVE_APACHE', have_apache)
+   else
+     message('Failed to locate necessary Apache modules for full test coverage')
+diff --git a/tests/httpd.conf.in b/tests/httpd.conf.in
+index 93fb7ff4..21b9da81 100644
+--- a/tests/httpd.conf.in
++++ b/tests/httpd.conf.in
+@@ -281,6 +281,6 @@ Alias /Digest .
+   AuthUserFile ./htdigest
+   AuthDigestDomain /Digest/realm3
+   Require valid-user
+-  # test RFC2069-style Digest
+-  AuthDigestQop none
++  # test RFC2069-style Digest, where httpd still supports it (before 2.4.69)
++  @IF_HAVE_RFC2069_DIGEST@AuthDigestQop none
+ </Location>
